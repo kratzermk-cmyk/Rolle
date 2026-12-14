@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "rooms": {
+      "$room": {
+        ".read": "auth != null",
+        ".write": "auth != null && $room.matches(/^[A-Z0-9]+$/) && $room.length <= 8"
+      }
+    }
+  }
+}

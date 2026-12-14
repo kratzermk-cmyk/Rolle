@@ -2267,8 +2267,9 @@ async function ergSend(w){const E=ERG;if(!E||E.sim||!E.mode||E.mode==="power")re
   try{if(E.mode==="ftms")await ergWrite([0x05,w&255,(w>>8)&255]);else await ergWrite([0x42,w&255,(w>>8)&255])}catch(e){E.lastSent=null}
   E.busy=0;if(E.again&&ERG===E){E.again=0;if(E.run)ergSend(ergTarget())}}
 const ERG_FTP=225;
+function ergFtp(){return(ERG&&ERG.ftp)||ERG_FTP}
 const ZONES=[[.56,"Erholung","#8A8F98"],[.76,"Grundlage","#5B8DEF"],[.88,"Tempo","#3FBF66"],[.95,"Sweet Spot","#F4C430"],[1.06,"Schwelle","#F07A1A"],[9,"VO2max","#E2402B"]];
-const zoneOf=w=>ZONES.find(z=>w/ERG_FTP<z[0]);
+const zoneOf=w=>ZONES.find(z=>w/ergFtp()<z[0]);
 let AUTOP=LS.get("kp_autop",true);
 const ergAdjTxt=()=>ERG.free?ERG.manualW+" W":(ERG.off>0?"+":"")+ERG.off+" W";
 const ergAdjPct=()=>ERG.free?(ERG.manualW-50)/4:(ERG.off+100)/2;
@@ -2276,7 +2277,7 @@ function ergAdjShow(){const o=document.getElementById("ergOff");if(o)o.textConte
 function ergBarHtml(){const E=ERG;if(E.free)return"";const mx=Math.max(...E.steps.map(s=>Math.max(s.w,s.w1||0)))*1.05;
   return `<div class="erg-bar" id="ergBar" aria-hidden="true">${E.steps.map((s,i)=>`<span data-i="${i}" style="flex:${s.d} 1 0;height:${Math.max(14,Math.max(s.w,s.w1||0)/mx*100)}%;background:${zoneOf((s.w+(s.w1??s.w))/2)[2]}"></span>`).join("")}<i class="now" id="ergNow" style="left:0"></i></div>`}
 function ergRender(){
-  const E=ERG,root=document.getElementById("ergRoot");if(!E){root.innerHTML="";wake(false);return}
+  const E=ERG,root=document.getElementById("ergRoot");if(!E){root.innerHTML="";wake(false);if(typeof mpLeave==="function")mpLeave();return}
   const bt=!!(navigator.bluetooth&&navigator.bluetooth.requestDevice);
   if(E.phase==="done"){const S=ergSummary();
     root.innerHTML=`<div class="erg" role="dialog" aria-modal="true" aria-label="Rolle"><div class="erg-h"><h2>Geschafft!<small>${esc(E.unit)}</small></h2><button class="btn" data-erg="close">Schließen</button></div>
@@ -2297,7 +2298,7 @@ function ergRender(){
      ${E.mode&&!E.sim?"":`<button class="btn dark" data-erg="connect"${bt?"":" disabled"}>Rolle verbinden</button>${bt?`<button class="btn" data-erg="connectall">Alle Geräte zeigen</button>`:""}`}
      <span class="st ${E.hrDev?"on":""}"><i></i>${E.hrDev?"Pulsgurt verbunden":"Pulsgurt nicht verbunden"}</span>${E.hrDev||!bt?"":`<button class="btn" data-erg="hr">Pulsgurt verbinden</button>`}
      ${E.mode?"":`<button class="btn" data-erg="sim">Ohne Rolle testen</button>`}
-     <button class="btn" data-erg="snd" aria-label="Töne an oder aus">${SOUND?"🔊":"🔇"}</button><small style="opacity:.55;font-size:11px">Stand 38</small>
+     <button class="btn" data-erg="snd" aria-label="Töne an oder aus">${SOUND?"🔊":"🔇"}</button><small style="opacity:.55;font-size:11px">Stand 39</small>
    </div>
    ${E.sim?`<p class="erg-msg sim">Testmodus: Watt und Trittfrequenz sind nur simuliert, die Rolle ist nicht verbunden. Mit „Rolle verbinden“ wechselst du zur echten Rolle.</p>`:""}
    ${bt?"":`<p class="erg-msg">Dieser Browser kann kein Bluetooth. Auf dem iPad öffne die App in „Bluefy“ (kostenlos im App Store), am Laptop in Chrome. Mit „Ohne Rolle testen“ kannst du dir den Ablauf trotzdem ansehen.</p>`}
@@ -2317,10 +2318,10 @@ function ergRender(){
    ${E.free?"":`<div class="erg-dk erg-prof">${ergBarHtml()}<div class="erg-meta"><span>Gesamtzeit</span><span id="ergEl">${mmss(E.t)} / ${mmss(E.total)}</span></div></div>`}
    <div class="erg-dk erg-adj"><div class="lb"><span>${E.free?"Watt":"Intensität"}</span><b class="off" id="ergOff">${ergAdjTxt()}</b></div>
     <div class="sl"><button class="btn" data-erg="minus" aria-label="5 Watt weniger">−5</button><input type="range" class="erg-sl" id="ergSl" step="5" ${E.free?`min="50" max="450" value="${E.manualW}"`:`min="-100" max="100" value="${E.off}"`} aria-label="${E.free?"Watt":"Intensität"}" style="--p:${ergAdjPct()}%"><button class="btn" data-erg="plus" aria-label="5 Watt mehr">+5</button></div>
-    ${E.free?"":`<div><button class="btn" data-erg="skip">Abschnitt überspringen</button></div>`}</div>
+    ${E.free||(E.mp&&!mpIsHost())?"":`<div><button class="btn" data-erg="skip">Abschnitt überspringen</button></div>`}</div>
    <div class="erg-dk erg-go">
-   ${E.sim?"":`<div class="erg-auto"><button class="btn${AUTOP?" on":""}" data-erg="auto" aria-pressed="${AUTOP}">Auto-Start/Stopp ${AUTOP?"an":"aus"}</button><span>${AUTOP?(E.autoP?"Pausiert, weiter sobald du trittst.":E.manualP&&E.t>0?"Von Hand pausiert, weiter mit „Weiter“.":E.t>0?"Pausiert nach 4 s ohne Treten.":"Startet, sobald du trittst."):"Start und Pause nur per Knopf."}</span></div>`}
-   <div class="erg-acts"><button class="btn dark big" data-erg="go"${E.mode?"":" disabled"}>${E.run?"Pause":E.t>0?"Weiter":"Start"}</button>${E.t>0?`<button class="btn" data-erg="finish">Fahrt beenden &amp; speichern</button>`:""}</div>
+   ${E.mp?`<div class="erg-auto"><span>${mpIsHost()?"Du startest und pausierst für alle.":"Start und Pause macht "+esc(mpHostName())+"."}</span></div>`:""}${E.sim||E.mp?"":`<div class="erg-auto"><button class="btn${AUTOP?" on":""}" data-erg="auto" aria-pressed="${AUTOP}">Auto-Start/Stopp ${AUTOP?"an":"aus"}</button><span>${AUTOP?(E.autoP?"Pausiert, weiter sobald du trittst.":E.manualP&&E.t>0?"Von Hand pausiert, weiter mit „Weiter“.":E.t>0?"Pausiert nach 4 s ohne Treten.":"Startet, sobald du trittst."):"Start und Pause nur per Knopf."}</span></div>`}
+   <div class="erg-acts"><button class="btn dark big" data-erg="go"${E.mp&&!mpIsHost()?" disabled":E.mode?"":" disabled"}>${E.mp?(mpIsHost()?(E.run?"Pause für alle":E.t>0?"Weiter für alle":"Für alle starten"):(E.run?"Läuft gemeinsam":"Wartet auf Start")):E.run?"Pause":E.t>0?"Weiter":"Start"}</button>${E.t>0?`<button class="btn" data-erg="finish">Fahrt beenden &amp; speichern</button>`:""}</div>
    </div>
    </div>
   <div class="erg-banner" id="ergBanner"><b></b><span></span></div></div>`;
@@ -2341,7 +2342,7 @@ function ergFireSvg(){let g="",em="";const n=11;
     g+=`<g class="fl" style="--fd:${d}s;animation-delay:-${(i*.13).toFixed(2)}s"><path d="M${x} 300C${x-w} 240 ${x-w*.4} ${300-h*.6} ${x+10} ${300-h}C${x+w*.2} ${300-h*.55} ${x+w*.9} ${300-h*.45} ${x+w*.7} 300Z" fill="#F07A1A" stroke="#111" stroke-width="3" stroke-linejoin="round"/><path d="M${x+8} 300C${x-w*.4} 262 ${x-w*.1} ${300-h*.4} ${x+14} ${300-h*.62}C${x+w*.2} ${300-h*.35} ${x+w*.55} ${300-h*.3} ${x+w*.42} 300Z" fill="#F4C430"/></g>`;
     em+=`<circle class="em" cx="${x+20}" cy="${260-(i%3)*20}" r="${2+(i%3)}" fill="#F4C430" style="--ed:${(1.8+(i%4)*.5).toFixed(1)}s;--ex:${(i%2?1:-1)*(8+i)}px;animation-delay:-${(i*.37).toFixed(2)}s"/>`}
   return `<svg viewBox="0 0 1200 300" preserveAspectRatio="none">${g}${em}</svg>`}
-const isHard=s=>s&&((s.w+(s.w1??s.w))/2)/ERG_FTP>=.88;
+const isHard=s=>s&&((s.w+(s.w1??s.w))/2)/ergFtp()>=.88;
 function ergAnnounce(n,left){const b=document.getElementById("ergBanner");if(!b)return;b.classList.add("on","pre");clearTimeout(ergBanner.tm);
   b.querySelector("b").textContent="Intervall in";b.querySelector("span").innerHTML=`<i class="cd">${left}</i>${esc(zoneOf(n.w)[1])} · ${n.w}${n.w1!=null?"→"+n.w1:""} W · ${mmss(n.d)}`}
 function ergBanner(t,s){const b=document.getElementById("ergBanner");if(!b)return;b.classList.remove("pre");b.querySelector("b").textContent=t;b.querySelector("span").textContent=s;b.classList.add("on");clearTimeout(ergBanner.tm);ergBanner.tm=setTimeout(()=>b.classList.remove("on"),2600)}
@@ -2351,7 +2352,8 @@ function ergConfetti(){if(matchMedia("(prefers-reduced-motion: reduce)").matches
 function ergTick(paintOnly){
   const E=ERG;if(!E||E.phase==="done")return;
   if(!paintOnly&&ergAuto())return;
-  if(!paintOnly&&E.run){const now=Date.now(),dt=Math.min(3,(now-E.last)/1000);E.last=now;E.t+=dt;
+  if(!paintOnly&&E.mp&&typeof mpSyncT==="function")mpSyncT(E);
+  if(!paintOnly&&E.run){const now=Date.now(),dt=Math.min(3,(now-E.last)/1000);E.last=now;if(!E.mp)E.t+=dt;
     if(E.sim){const tg=ergTarget();E.pw=Math.round(E.pw+(tg-E.pw)*.35+(Math.random()-.5)*12);E.cad=86+Math.round(Math.random()*8);if(!E.hrDev||!E.hrDev.gatt)E.hr=Math.round(105+tg*.14+(Math.random()-.5)*3);E.kmh=24+tg/25+Math.random()}
     E.dist+=E.kmh/3.6*dt;
     const sec=Math.floor(E.t);if(!E.samples.length||E.samples.at(-1).s!==sec)E.samples.push({s:sec,ts:Date.now(),p:Math.max(0,E.pw|0),c:E.cad|0,h:E.hr|0,d:Math.round(E.dist)});
@@ -2378,7 +2380,7 @@ function ergTick(paintOnly){
   const sc=document.getElementById("ergScene");if(sc){const cad=E.cad||85,spd=Math.max(.4,(pw||tg)/200);
     const key=Math.round(cad/5)+"|"+Math.round(spd*5);if(sc.dataset.k!==key){sc.dataset.k=key;
       sc.style.setProperty("--pd",(30/cad).toFixed(2)+"s");sc.style.setProperty("--wd",(.6/spd).toFixed(2)+"s");sc.style.setProperty("--rd",(.55/spd).toFixed(2)+"s");sc.style.setProperty("--h1",(14/spd).toFixed(1)+"s");sc.style.setProperty("--h2",(30/spd).toFixed(1)+"s")}
-    sc.classList.toggle("hard",tg/ERG_FTP>=.88&&E.run)}
+    sc.classList.toggle("hard",tg/ergFtp()>=.88&&E.run)}
   wrap.classList.toggle("paused",!E.run);
   if(E.free){set("ergEl",mmss(E.t));return}
   const x=ergStepAt(E.t);if(!x)return;
@@ -2403,7 +2405,7 @@ function ergTick(paintOnly){
     const tp=[];for(let s=Math.ceil(t0);s<=E.t;s+=5){const st=ergStepAt(s);if(st){const w=st.s.w1!=null?st.s.w+(st.s.w1-st.s.w)*(st.into/st.s.d):st.s.w;tp.push(X(s)+","+Y(w+E.off))}}tl.setAttribute("points",tp.join(" "))}
 }
 // Auto-Start/Stopp: startet beim ersten Treten, pausiert nach 4 s ohne Kurbel/Watt, läuft beim Weitertreten weiter. Nach manueller Pause nur per Knopf.
-function ergAuto(){const E=ERG;if(!AUTOP||E.sim||!E.mode||E.mode==="sim")return false;
+function ergAuto(){const E=ERG;if(!AUTOP||E.mp||E.sim||!E.mode||E.mode==="sim")return false;
   const moving=Date.now()-(E.dataAt||0)<3000&&(E.cad>0||E.pw>=30);
   if(E.run){if(moving){E.still=0;return false}E.still=(E.still||0)+1;if(E.still<4)return false;
     E.t=Math.max(0,E.t-(E.still-1));while(E.samples.length&&E.samples.at(-1).s>E.t)E.samples.pop();
@@ -2420,7 +2422,7 @@ async function ergFinish(){
   const E=ERG;E.run=false;clearInterval(E.iv);E.iv=null;wake(false);
   try{if(E.mode==="ftms")await ergWrite([0x08,0x01])}catch(e){}
   if(E.samples.length<30){ERG=null;ergRender();roar("Zu kurz zum Speichern.");return}
-  E.phase="done";E.id="ride"+Date.now().toString(36);E.start=E.samples[0].ts;
+  E.phase="done";E.id="ride"+Date.now().toString(36);E.start=E.samples[0].ts-E.samples[0].s*1000;
   const S=ergSummary(),pts=[];for(let i=0;i<E.samples.length;i+=10){const ch=E.samples.slice(i,i+10);pts.push([ch[0].s,Math.round(ch.reduce((a,x)=>a+x.p,0)/ch.length),Math.round(ch.reduce((a,x)=>a+x.c,0)/ch.length),Math.round(ch.reduce((a,x)=>a+x.h,0)/ch.length)])}
   const rec={id:E.id,date:E.date,unit:E.unit,start:new Date(E.start).toISOString(),sim:!!E.sim,...S,planned:E.steps,pts10:pts};E.rec=rec;
   try{if(!PDB){const L=JSON.parse(localStorage.getItem("kp_rides")||"[]");L.push(rec);localStorage.setItem("kp_rides",JSON.stringify(L.slice(-30)))}}catch(e){}
@@ -2448,9 +2450,10 @@ document.getElementById("ergRoot").addEventListener("click",ev=>{const b=ev.targ
   else if(a==="hr")ergHrConnect();
   else if(a==="sim"){E.sim=true;E.mode="sim";ergRender()}
   else if(a==="snd"){SOUND=!SOUND;LS.set("kp_sound",SOUND);b.textContent=SOUND?"🔊":"🔇";if(SOUND)beep(880,.08)}
-  else if(a==="go")ergGo();
+  else if(a==="go"){if(E.mp)mpCtl("go");else ergGo()}
   else if(a==="plus"||a==="minus"){const d=a==="plus"?5:-5;if(E.free)E.manualW=Math.max(50,E.manualW+d);else E.off=Math.max(-100,Math.min(100,E.off+d));if(E.free)E.manualW=Math.min(450,E.manualW);ergAdjShow();ergTick(true)}
   else if(a==="auto"){AUTOP=!AUTOP;LS.set("kp_autop",AUTOP);E.still=0;ergRender()}
+  else if(a==="skip"&&E.mp)mpCtl("skip");
   else if(a==="skip"){const x=ergStepAt(E.t);if(x)E.t+=x.left+.01;ergTick(true)}
   else if(a==="finish")ergFinish();
   else if(a==="tcx")ergSaveTcx();
@@ -2568,9 +2571,10 @@ function vRolle(){const t=isoDay(new Date());const items=[];
   (PLAN&&PLAN.weeks||[]).forEach((w,wi)=>w.days.forEach((d,di)=>d.units.forEach((u,ui)=>items.push({ref:wi+"."+di+"."+ui,d,u}))));
   const free=items.filter(x=>!x.d.date),dated=items.filter(x=>x.d.date),up=dated.filter(x=>x.d.date>=t),past=dated.filter(x=>x.d.date<t).reverse();
   const mins=u=>Math.round((u.erg||[]).reduce((a,s)=>a+(+s.d||0),0)/60);
-  const row=x=>`<div class="pu${x.d.date===t?" rl-today":""}"><div class="pu-row"><div class="pu-h"><span class="spdot" style="background:var(--s-bike)"></span><b>${esc(x.u.title)}</b></div></div><p class="muted" style="font-size:13px">${x.d.date?(x.d.date===t?"Heute · ":"")+esc(x.d.d||"")+" "+fmtDate(x.d.date):"Watt selbst wählen"}${mins(x.u)?" · "+mins(x.u)+" min":""}</p><button class="ergbtn" data-ergopen="${x.ref}">${x.u.erg&&x.u.erg.length?"Auf der Rolle fahren":"Rolle frei steuern"}</button></div>`;
+  const row=x=>`<div class="pu${x.d.date===t?" rl-today":""}"><div class="pu-row"><div class="pu-h"><span class="spdot" style="background:var(--s-bike)"></span><b>${esc(x.u.title)}</b></div></div><p class="muted" style="font-size:13px">${x.d.date?(x.d.date===t?"Heute · ":"")+esc(x.d.d||"")+" "+fmtDate(x.d.date):"Watt selbst wählen"}${mins(x.u)?" · "+mins(x.u)+" min":""}</p><button class="ergbtn" data-ergopen="${x.ref}">${x.u.erg&&x.u.erg.length?"Auf der Rolle fahren":"Rolle frei steuern"}</button>${typeof MP_ON==="function"&&MP_ON()?`<button class="ergbtn mpbtn" data-mphost="${x.ref}">👥 Mit Freunden fahren</button>`:""}</div>`;
   return `<div class="card">${dd("bike","corner b")}<h3>Rolle</h3><p class="muted" style="font-size:14px;margin-top:4px">In Bluefy öffnen, Kickr und Pulsgurt im Radraum verbinden. Nach der Fahrt „Für die Coach-App kopieren“ tippen und in der Coach-App bei der Einheit einfügen.</p>
     <div style="margin-top:10px">${up.map(row).join("")||'<p class="muted">Keine geplanten Rolleneinheiten.</p>'}${free.map(row).join("")}</div></div>
+    ${typeof mpCard==="function"?mpCard():""}
     ${savedRidesCard()}
     ${past.length?`<details class="card"><summary><b>Frühere Einheiten</b></summary><div style="margin-top:8px">${past.slice(0,8).map(row).join("")}</div></details>`:""}
     <p class="muted" style="font-size:12px;text-align:center;margin:10px 0 30px">Stand ${esc(PLAN&&PLAN.updated||"")}</p>`}
@@ -2626,6 +2630,274 @@ initPlan();
 try{document.getElementById("bgdino").innerHTML=dino("run")}catch(e){}
 </script>
 
+<style>
+/* ---------- Gemeinsam fahren ---------- */
+.mpbtn{background:var(--c-yellow,#F4C430)!important;color:#111!important}
+.mpjoin{display:flex;gap:8px;margin-top:10px;align-items:stretch}
+.mpjoin .sel{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.12em;font-weight:800}
+.mpjoin .btn{margin:0}
+.mp{position:fixed;z-index:42;right:max(10px,env(safe-area-inset-right,0px));top:calc(84px + env(safe-area-inset-top,0px));width:clamp(150px,23vw,250px);max-height:calc(100vh - 110px - env(safe-area-inset-top,0px));display:flex;flex-direction:column;color:#F3F1EA;background:rgba(12,14,18,.82);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.18);border-radius:18px;font:13px -apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.4);-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.mp-h{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 12px}
+.mp-h b{font-size:14px}
+.mp-h .rm{flex:1;font:700 12px var(--f-mono,ui-monospace,monospace);letter-spacing:.1em;opacity:.75}
+.mp button{font:inherit;font-weight:800;color:#F3F1EA;background:#1f1f1f;border:1.5px solid rgba(243,241,234,.7);border-radius:10px;padding:6px 8px;cursor:pointer;min-height:34px}
+.mp button.on{background:#3FBF66;color:#111;border-color:#3FBF66}
+.mp button.off{background:#E2402B;border-color:#E2402B}
+.mp.min .mp-b{display:none}
+.mp-b{overflow:auto;padding:0 8px 8px;display:flex;flex-direction:column;gap:8px}
+.mp-tools{display:flex;flex-wrap:wrap;gap:5px}
+.mp-tools button{flex:1 1 auto}
+.mp-hint{margin:0;font-size:12px;color:#cfcfc6;-webkit-user-select:text;user-select:text;word-break:break-all}
+.mp-hint:empty{display:none}
+.mp-tiles{display:flex;flex-direction:column;gap:6px}
+.mp-t{position:relative;border-radius:12px;overflow:hidden;background:#20242b;aspect-ratio:4/3;border:2px solid transparent;transition:border-color .4s}
+.mp-t.ok{border-color:#3FBF66}
+.mp-t.me{border-style:dashed}
+.mp-t video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s;background:#000}
+.mp-t.cam video{opacity:1}
+.mp-t.me video{transform:scaleX(-1)}
+.mp-av{position:absolute;inset:0;display:grid;place-items:center;font-size:34px;font-weight:900;color:rgba(243,241,234,.35)}
+.mp-t.cam .mp-av{display:none}
+.mp-ov{position:absolute;left:0;right:0;bottom:0;padding:16px 8px 6px;background:linear-gradient(transparent,rgba(0,0,0,.75));display:flex;align-items:flex-end;gap:6px}
+.mp-ov .nm{flex:1;min-width:0;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mp-ov .nm small{display:block;font-weight:600;font-size:11px;opacity:.8}
+.mp-ov .wk{font-size:22px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.mp-ov .wk small{font-size:10px;font-weight:700;opacity:.75;margin-left:2px}
+.mp-rk{position:absolute;left:6px;top:6px;background:#F4C430;color:#111;font-weight:900;border-radius:8px;padding:1px 6px;font-size:12px}
+.mp-st{position:absolute;left:6px;top:28px;font-size:11px;font-weight:700;background:rgba(0,0,0,.55);border-radius:6px;padding:1px 5px}
+.mp-st:empty{display:none}
+.mp-t .mp-to{position:absolute;right:5px;top:5px;min-height:0;padding:3px 6px;font-size:16px;background:rgba(0,0,0,.45);border:0}
+.mp-mic{position:absolute;right:8px;top:8px;font-size:13px}
+.mp-ch{display:flex;gap:5px}
+.mp-ch button{flex:1;font-size:20px;padding:4px 0}
+.mp-fly{position:absolute;left:50%;bottom:20%;font-size:40px;pointer-events:none;animation:mpfly 1.6s ease-out forwards;z-index:3}
+@keyframes mpfly{0%{transform:translate(-50%,0) scale(.6);opacity:0}15%{opacity:1;transform:translate(-50%,-10px) scale(1.2)}100%{transform:translate(-50%,-140px) scale(1);opacity:0}}
+@media (prefers-reduced-motion: reduce){.mp-fly{animation-duration:.01s}}
+@media (max-width:700px){.mp{width:clamp(130px,34vw,180px);top:calc(120px + env(safe-area-inset-top,0px))}.mp-ov .wk{font-size:18px}}
+</style>
+<div id="mpRoot"></div>
+<script>
+/* ---------- Gemeinsam fahren: Räume, gemeinsamer Ablauf, W/kg, Anfeuern, Video ----------
+   Datenmodell (Firebase Realtime Database):
+   rooms/<CODE>/meta    {host, unit, date, steps:[{d,p,p1?,t}], created}   p = Anteil der FTP
+   rooms/<CODE>/state   {run, base, at}   gemeinsame Uhr, gesteuert vom Gastgeber
+   rooms/<CODE>/riders/<pid> {n, j, wkg, avg, pct, tp, cad, rdy, cam, mic, done, at}
+   rooms/<CODE>/cheers/<push> {f, n, e, to, at}
+   rooms/<CODE>/sig/<pid>/<push>  WebRTC-Signale an diesen Fahrer
+   Gewicht und FTP bleiben auf dem Gerät, geteilt werden nur W/kg und % FTP. */
+const MP_FIREBASE=null; // nach der Einrichtung: {apiKey:"…",authDomain:"…",databaseURL:"…",projectId:"…",appId:"…"}
+const MP_ICE=[{urls:["stun:stun.l.google.com:19302","stun:stun1.l.google.com:19302"]}];
+const MP_TEST=/[?&]mptest=1/.test(location.search);
+function MP_ON(){return!!(MP_FIREBASE||MP_TEST)}
+let MP=null,MPNET=null,MPTHEN=null;
+const MP_CH={"🔥":"Feuer frei!","💪":"Stark, weiter so!","👏":"Sauber!","🦖":"ROAAAR!"};
+const MPA="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const mpCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>MPA[x%MPA.length]).join("");
+const mpPid=()=>"p"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const wkgTxt=v=>(Math.round((+v||0)*10)/10).toFixed(1).replace(".",",");
+function mpMe(){let t=null;try{t=MP_TEST&&JSON.parse(sessionStorage.getItem("kp_mp_me")||"null")}catch(e){}const m=t||LS.get("kp_mp_me",null)||{};return{name:m.name||"",ftp:+m.ftp||ERG_FTP,kg:+m.kg||0}}
+function mpMeOk(){const m=mpMe();return!!m.name&&m.ftp>=80&&m.kg>=30}
+
+/* --- Verbindung: Firebase oder lokaler Testmodus (?mptest=1, mehrere Tabs im selben Browser) --- */
+async function mpNetFirebase(){
+  const load=src=>new Promise((ok,no)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>no(new Error("Firebase lädt nicht. Internet da?"));document.head.appendChild(s)});
+  const b="https://www.gstatic.com/firebasejs/10.12.2/";
+  if(!window.firebase){await load(b+"firebase-app-compat.js");await load(b+"firebase-auth-compat.js");await load(b+"firebase-database-compat.js")}
+  if(!firebase.apps.length)firebase.initializeApp(MP_FIREBASE);
+  if(!firebase.auth().currentUser)await firebase.auth().signInAnonymously();
+  const db=firebase.database(),r=p=>db.ref(p);let off=0;r(".info/serverTimeOffset").on("value",s=>{off=s.val()||0});
+  return{now:()=>Date.now()+off,get:async p=>(await r(p).get()).val(),
+    set:(p,v)=>r(p).set(v),remove:p=>r(p).remove(),push:(p,v)=>r(p).push(v),
+    on:(p,cb)=>{const ref=r(p),h=s=>cb(s.val());ref.on("value",h);return()=>ref.off("value",h)},
+    onAdd:(p,cb)=>{const ref=r(p),h=s=>cb(s.key,s.val());ref.on("child_added",h);return()=>ref.off("child_added",h)},
+    dropOnLeave:p=>r(p).onDisconnect().remove(),cancelDrop:p=>r(p).onDisconnect().cancel()}}
+function mpNetTest(){
+  const K="mptest_db",rd=()=>{try{return JSON.parse(localStorage.getItem(K)||"{}")}catch(e){return{}}};
+  const parts=p=>p.split("/").filter(Boolean),at=(o,p)=>parts(p).reduce((a,k)=>a&&typeof a==="object"?a[k]:undefined,o);
+  const L=new Set(),fire=()=>L.forEach(f=>f()),drops=new Set();let n=0;
+  const put=(o,p,v)=>{const ks=parts(p);let a=o;for(let i=0;i<ks.length-1;i++){if(!a[ks[i]]||typeof a[ks[i]]!=="object")a[ks[i]]={};a=a[ks[i]]}if(v==null)delete a[ks.at(-1)];else a[ks.at(-1)]=JSON.parse(JSON.stringify(v))};
+  const wr=fn=>{const o=rd();fn(o);localStorage.setItem(K,JSON.stringify(o));setTimeout(fire)};
+  addEventListener("storage",e=>{if(e.key===K)fire()});
+  addEventListener("pagehide",()=>{if(drops.size){const o=rd();drops.forEach(p=>put(o,p,null));localStorage.setItem(K,JSON.stringify(o))}});
+  return{now:()=>Date.now(),get:async p=>at(rd(),p)??null,set:async(p,v)=>wr(o=>put(o,p,v)),remove:async p=>wr(o=>put(o,p,null)),
+    push:async(p,v)=>{const k=Date.now().toString(36)+String(n++).padStart(4,"0")+Math.random().toString(36).slice(2,6);wr(o=>put(o,p+"/"+k,v));return k},
+    on:(p,cb)=>{let last;const f=()=>{const v=at(rd(),p)??null,s=JSON.stringify(v);if(s!==last){last=s;cb(v)}};L.add(f);setTimeout(f);return()=>L.delete(f)},
+    onAdd:(p,cb)=>{const seen=new Set(),f=()=>{const v=at(rd(),p)||{};Object.keys(v).sort().forEach(k=>{if(!seen.has(k)){seen.add(k);cb(k,v[k])}})};L.add(f);setTimeout(f);return()=>L.delete(f)},
+    dropOnLeave:async p=>{drops.add(p)},cancelDrop:async p=>{drops.delete(p)}}}
+async function mpNet(){if(MPNET)return MPNET;try{MPNET=MP_TEST?mpNetTest():await mpNetFirebase();return MPNET}catch(e){MPNET=null;throw e}}
+const mpClean=o=>JSON.parse(JSON.stringify(o));
+
+/* --- Startseite: Karte, Profil, Beitreten --- */
+function mpCard(){const m=mpMe(),ok=mpMeOk();
+  return `<div class="card">${dd("heart","corner r")}<h3>Gemeinsam fahren</h3>
+    <p class="muted" style="font-size:14px;margin-top:4px">Mit Freunden dasselbe Training: jeder nach seiner eigenen FTP, verglichen in W/kg, mit Video und Anfeuern. Bei einer Einheit „Mit Freunden fahren“ tippen und den Link verschicken.</p>
+    ${MP_ON()?`<form class="mpjoin" id="mpJoinF"><input id="mpCodeIn" class="sel" placeholder="Raum-Code" maxlength="8" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Raum-Code"><button class="btn dark" type="submit">Beitreten</button></form>
+    <p class="muted" style="font-size:13px;margin-top:8px">${ok?`Du fährst als <b>${esc(m.name)}</b> · FTP ${m.ftp} W · ${String(m.kg).replace(".",",")} kg`:"Noch kein Fahrer-Profil."} <button class="btn" data-mpprof style="margin:0 0 0 6px">${ok?"Ändern":"Anlegen"}</button></p>`
+    :`<p style="font-size:14px;margin-top:8px"><b>Noch nicht eingerichtet.</b> Es fehlt noch der kostenlose Firebase-Zugang für die Verbindung zwischen den Geräten.</p>`}</div>`}
+function mpProfile(then){const m=mpMe();MPTHEN=then||null;
+  document.getElementById("sheetRoot").innerHTML=`<div class="scrim" data-close style="z-index:60"><div class="sheet" role="dialog" aria-modal="true" aria-label="Fahrer-Profil"><div class="grab"></div><div class="hd"><h2>Dein Fahrer-Profil</h2><button class="x" data-close aria-label="Schließen">×</button></div>
+   <form class="fb" id="mpProf">
+    <label class="f" for="mpN">Name<span class="hint">So sehen dich die anderen.</span><input id="mpN" class="sel" maxlength="24" autocomplete="nickname" value="${esc(m.name)}" placeholder="z. B. Marcel"></label>
+    <label class="f" for="mpF">FTP in Watt<span class="hint">Danach richten sich deine Watt-Vorgaben. Unbekannt? Grob 2,5 × Körpergewicht.</span><input id="mpF" class="sel" type="number" inputmode="numeric" min="80" max="500" value="${m.ftp||""}"></label>
+    <label class="f" for="mpK">Gewicht in kg<span class="hint">Bleibt auf diesem Gerät. Die anderen sehen nur deine W/kg.</span><input id="mpK" class="sel" type="number" inputmode="decimal" step="0.1" min="30" max="200" value="${m.kg?String(m.kg).replace(".",","):""}" placeholder="z. B. 75"></label>
+    <button class="btn dark big" type="submit">Speichern</button><p class="hint" id="mpProfHint"></p></form></div></div>`}
+document.getElementById("sheetRoot").addEventListener("submit",ev=>{if(ev.target.id!=="mpProf")return;ev.preventDefault();
+  const n=document.getElementById("mpN").value.trim().slice(0,24),f=parseInt(document.getElementById("mpF").value),k=parseFloat(String(document.getElementById("mpK").value).replace(",","."));
+  const h=document.getElementById("mpProfHint");
+  if(!n){h.textContent="Bitte einen Namen eintragen.";return}if(!(f>=80&&f<=500)){h.textContent="FTP bitte zwischen 80 und 500 W.";return}if(!(k>=30&&k<=200)){h.textContent="Gewicht bitte zwischen 30 und 200 kg.";return}
+  LS.set("kp_mp_me",{name:n,ftp:f,kg:Math.round(k*10)/10});closeSheet();render();const t=MPTHEN;MPTHEN=null;if(t)t()});
+document.getElementById("app").addEventListener("submit",ev=>{if(ev.target.id!=="mpJoinF")return;ev.preventDefault();mpJoin(document.getElementById("mpCodeIn").value)});
+document.getElementById("app").addEventListener("click",ev=>{const t=ev.target.closest&&ev.target.closest("button");if(!t)return;
+  if(t.dataset.mphost&&PLAN){mpHost(t.dataset.mphost);return}
+  if(t.hasAttribute("data-mpprof")){mpProfile(null)}});
+
+async function mpHost(ref){
+  if(!MP_ON()||ERG)return;if(!mpMeOk())return mpProfile(()=>mpHost(ref));
+  const [wi,di,ui]=ref.split(".").map(Number),w=PLAN.weeks[wi],d=w&&w.days[di],u=d&&d.units[ui];if(!u)return;
+  let net;try{net=await mpNet()}catch(e){roar("Gemeinsam fahren geht gerade nicht: "+e.message);return}
+  const room=mpCode(),pid=mpPid();
+  const meta={host:pid,unit:u.title,date:d.date||"",created:net.now(),steps:(u.erg||[]).map(s=>{const o={d:Math.max(5,+s.d||60),p:+((+s.w||100)/ERG_FTP).toFixed(4),t:s.t||""};if(s.w1!=null)o.p1=+((+s.w1)/ERG_FTP).toFixed(4);return o})};
+  try{await net.set(`rooms/${room}`,{meta,state:{run:false,base:0,at:0}})}catch(e){roar("Raum anlegen hat nicht geklappt: "+(e.message||e));return}
+  mpStart(room,pid,meta);mpHint(`Raum ${room} ist offen. Tippe „Einladen“ und schick den Link.`)}
+async function mpJoin(code){
+  code=String(code||"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(code.length<5){roar("Bitte den Raum-Code eingeben.");return}
+  if(!MP_ON()||ERG)return;if(!mpMeOk())return mpProfile(()=>mpJoin(code));
+  let net;try{net=await mpNet()}catch(e){roar("Gemeinsam fahren geht gerade nicht: "+e.message);return}
+  let meta=null;try{meta=await net.get(`rooms/${code}/meta`)}catch(e){}
+  if(!meta){roar("Raum "+code+" gibt es nicht (mehr).");if(/raum=/.test(location.search))history.replaceState(null,"",location.pathname);return}
+  mpStart(code,mpPid(),meta);mpHint("Verbinde jetzt deine Rolle. Die Fahrt startet, wenn "+mpHostName()+" auf Start tippt.")}
+
+function mpStart(room,pid,meta){
+  const me=mpMe(),net=MPNET,R=`rooms/${room}`;
+  const steps=(meta.steps||[]).map(s=>{const o={d:s.d,t:s.t,w:Math.round(s.p*me.ftp)};if(s.p1!=null)o.w1=Math.round(s.p1*me.ftp);return o});
+  MP={room,pid,meta,state:{run:false,base:0,at:0},riders:{},peers:{},stream:null,open:true,unsub:[],joined:net.now(),hostSeen:null,hint:""};
+  ERG=ergNew({title:meta.unit,erg:steps},{date:meta.date||today()});ERG.ftp=me.ftp;ERG.mp={room};
+  mpPanel();ergRender();ERG.iv=setInterval(()=>ergTick(false),1000);
+  net.set(`${R}/riders/${pid}`,mpMyData());net.dropOnLeave(`${R}/riders/${pid}`);net.dropOnLeave(`${R}/sig/${pid}`);
+  MP.unsub.push(net.on(`${R}/meta`,v=>{if(MP&&v)MP.meta=v}));
+  MP.unsub.push(net.on(`${R}/state`,v=>{if(!MP)return;MP.state=v||{run:false,base:0,at:0};const E=ERG;if(E&&E.mp&&E.phase!=="done"){mpSyncT(E);ergRender()}}));
+  MP.unsub.push(net.on(`${R}/riders`,v=>{if(!MP)return;MP.riders=v||{};const h=mpHostPid();
+    if(MP.hostSeen&&h!==MP.hostSeen&&ERG&&ERG.phase!=="done"){ergRender();if(h===MP.pid)ergBanner("Du steuerst jetzt","Start und Pause für alle")}
+    MP.hostSeen=h;mpPeersSync();mpPaint()}));
+  MP.unsub.push(net.onAdd(`${R}/cheers`,(k,c)=>mpCheerIn(c)));
+  MP.unsub.push(net.onAdd(`${R}/sig/${pid}`,(k,m)=>{net.remove(`${R}/sig/${pid}/${k}`);mpSig(m)}));
+  MP.iv=setInterval(mpLoop,1000);
+  try{history.replaceState(null,"",location.pathname+"?raum="+room+(MP_TEST?"&mptest=1":""))}catch(e){}}
+function mpLeave(){if(!MP)return;const m=MP,net=MPNET,R=`rooms/${m.room}`;MP=null;clearInterval(m.iv);
+  m.unsub.forEach(f=>{try{f()}catch(e){}});Object.values(m.peers).forEach(p=>{try{p.pc.close()}catch(e){}});
+  if(m.stream)m.stream.getTracks().forEach(t=>t.stop());
+  try{net.cancelDrop(`${R}/riders/${m.pid}`);net.cancelDrop(`${R}/sig/${m.pid}`);net.remove(`${R}/riders/${m.pid}`);net.remove(`${R}/sig/${m.pid}`);
+    if(!Object.keys(m.riders).some(k=>k!==m.pid))net.remove(R)}catch(e){}
+  document.getElementById("mpRoot").innerHTML="";
+  try{if(/raum=/.test(location.search))history.replaceState(null,"",location.pathname+(MP_TEST?"?mptest=1":""))}catch(e){}}
+
+/* --- gemeinsame Uhr --- */
+function mpHostPid(){if(!MP)return null;const ids=Object.keys(MP.riders);if(MP.meta&&ids.includes(MP.meta.host))return MP.meta.host;
+  return ids.sort((a,b)=>(MP.riders[a].j||0)-(MP.riders[b].j||0)||a.localeCompare(b))[0]||(MP.meta&&MP.meta.host)}
+function mpIsHost(){return!!MP&&mpHostPid()===MP.pid}
+function mpHostName(){const r=MP&&MP.riders[mpHostPid()];return r&&r.n||"der Gastgeber"}
+function mpSyncT(E){if(!MP||E.phase==="done")return;const s=MP.state||{};const t=s.run?(+s.base||0)+(MPNET.now()-(+s.at||0))/1000:(+s.base||0);
+  const run=!!s.run;if(run&&!E.run){E.last=Date.now();E.lastSent=null;wake(true)}if(!run&&E.run)wake(false);E.run=run;E.t=Math.max(0,t)}
+function mpCtl(k){const E=ERG;if(!MP||!E||!mpIsHost())return;mpSyncT(E);const now=MPNET.now(),t=E.t;let st;
+  if(k==="go"){if(!E.mode&&!MP.state.run)return;st={run:!MP.state.run,base:t,at:now}}
+  else{const x=ergStepAt(t);if(!x)return;st={run:!!MP.state.run,base:t+x.left+.01,at:now}}
+  MPNET.set(`rooms/${MP.room}/state`,st)}
+
+/* --- eigene Werte teilen --- */
+function mpMyData(){const E=ERG,me=mpMe(),kg=me.kg||75;const l3=E?E.samples.slice(-3):[];
+  const pw=E&&E.run&&l3.length?l3.reduce((a,x)=>a+x.p,0)/l3.length:(E?E.pw||0:0);
+  const avg=E&&E.samples.length?E.samples.reduce((a,x)=>a+x.p,0)/E.samples.length:0,tg=E&&E.phase!=="done"?ergTarget():0;
+  const st=MP.stream,vt=st&&st.getVideoTracks()[0],at=st&&st.getAudioTracks()[0];
+  return mpClean({n:me.name.slice(0,24),j:MP.joined,wkg:+(pw/kg).toFixed(2),avg:+(avg/kg).toFixed(2),pct:Math.round(pw/me.ftp*100),tp:Math.round(tg/me.ftp*100),cad:E?E.cad|0:0,
+    rdy:!E?0:E.sim?2:E.mode==="ftms"||E.mode==="wahoo"?1:E.mode==="power"?3:0,cam:vt&&vt.enabled?1:0,mic:at&&at.enabled?1:0,done:E&&E.phase==="done"?1:0,at:MPNET.now()})}
+function mpLoop(){if(!MP)return;if(ERG&&ERG.mp)Promise.resolve(MPNET.set(`rooms/${MP.room}/riders/${MP.pid}`,mpMyData())).catch(()=>{});mpPaint()}
+
+/* --- Panel mit Kacheln --- */
+function mpHint(t){if(MP)MP.hint=t||"";const h=document.getElementById("mpHint");if(h)h.textContent=t||""}
+function mpPanel(){if(!MP)return;const st=MP.stream,vt=st&&st.getVideoTracks()[0],at=st&&st.getAudioTracks()[0];
+  const rtc=!!(window.RTCPeerConnection&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+  const root=document.getElementById("mpRoot");const tiles=document.getElementById("mpTiles");
+  const head=`<div class="mp-h"><b>👥 <span id="mpN">${Object.keys(MP.riders).length||1}</span></b><span class="rm">${MP.room}</span><button data-mp="min" aria-label="${MP.open?"Einklappen":"Aufklappen"}">${MP.open?"–":"+"}</button></div>`;
+  const tools=`<div class="mp-tools"><button data-mp="invite">Einladen</button>${rtc?`<button data-mp="call" class="${st?"off":""}">${st?"Auflegen":"📞 Video an"}</button>`:""}${st?`<button data-mp="cam" class="${vt&&vt.enabled?"":"off"}" aria-label="Kamera">${vt&&vt.enabled?"📷":"📷 aus"}</button><button data-mp="mic" class="${at&&at.enabled?"":"off"}" aria-label="Mikrofon">${at&&at.enabled?"🎤":"🎤 aus"}</button>`:""}</div>`;
+  if(!root.firstElementChild){root.innerHTML=`<div class="mp" id="mpBox" role="region" aria-label="Gruppe">${head}<div class="mp-b"><div id="mpTools">${tools}</div><p class="mp-hint" id="mpHint">${esc(MP.hint)}</p><div class="mp-tiles" id="mpTiles"></div><div class="mp-ch">${Object.keys(MP_CH).map(e=>`<button data-mpc="${e}" aria-label="Alle anfeuern ${e}">${e}</button>`).join("")}</div></div></div>`}
+  else{const box=document.getElementById("mpBox");box.querySelector(".mp-h").outerHTML=head;document.getElementById("mpTools").innerHTML=tools}
+  document.getElementById("mpBox").classList.toggle("min",!MP.open);mpPaint()}
+function mpPaint(){if(!MP)return;const wrap=document.getElementById("mpTiles");if(!wrap)return;
+  const R={...MP.riders};if(!R[MP.pid])R[MP.pid]=mpMyData();const ids=Object.keys(R);
+  const nEl=document.getElementById("mpN");if(nEl)nEl.textContent=ids.length;
+  wrap.querySelectorAll(".mp-t").forEach(el=>{if(!R[el.dataset.pid])el.remove()});
+  const rank=ids.slice().sort((a,b)=>(R[b].wkg||0)-(R[a].wkg||0));const host=mpHostPid();
+  ids.forEach(id=>{const r=R[id],me=id===MP.pid;let el=wrap.querySelector(`.mp-t[data-pid="${id}"]`);
+    if(!el){el=document.createElement("div");el.className="mp-t"+(me?" me":"");el.dataset.pid=id;
+      el.innerHTML=`<video playsinline autoplay${me?" muted":""}></video><div class="mp-av"></div><span class="mp-rk"></span><span class="mp-st"></span><span class="mp-mic"></span>${me?"":`<button class="mp-to" data-mpto="${id}" aria-label="Anfeuern">🔥</button>`}<div class="mp-ov"><span class="nm"></span><span class="wk"></span></div>`;wrap.appendChild(el)}
+    const v=el.querySelector("video"),src=me?MP.stream:(MP.peers[id]&&MP.peers[id].stream);if(src&&v.srcObject!==src){v.srcObject=src;v.play().catch(()=>{})}if(!src&&v.srcObject)v.srcObject=null;
+    el.classList.toggle("cam",!!(r.cam&&src));
+    const ok=r.tp>0&&r.pct>0&&Math.abs(r.pct-r.tp)<=Math.max(3,r.tp*.05);el.classList.toggle("ok",ok&&!r.done);
+    el.style.order=rank.indexOf(id);
+    const set=(sel,t,html)=>{const x=el.querySelector(sel);if(html){if(x.innerHTML!==t)x.innerHTML=t}else if(x.textContent!==t)x.textContent=t};
+    set(".mp-av",(r.n||"?").slice(0,1).toUpperCase());set(".mp-rk",rank.indexOf(id)+1+".");
+    const pc=MP.peers[id],link=me||!pc?"":pc.pc.connectionState;
+    set(".mp-st",r.done?"✓ fertig":r.rdy===0?"Rolle fehlt":r.rdy===2?"Testmodus":r.rdy===3?"nur Watt":link==="failed"?"Video: keine Verbindung":"");
+    set(".mp-mic",r.cam||r.mic?(r.mic?"":"🔇"):"");
+    set(".nm",`${esc(r.n||"?")}${me?" (du)":""}${id===host?" ★":""}<small>Ø ${wkgTxt(r.avg)} · ${r.cad||"–"} U/min</small>`,true);
+    set(".wk",`${wkgTxt(r.wkg)}<small>W/kg</small>`,true)})}
+document.getElementById("mpRoot").addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b||!MP)return;
+  document.querySelectorAll("#mpRoot video").forEach(v=>{if(v.paused&&v.srcObject)v.play().catch(()=>{})});
+  const a=b.dataset.mp;
+  if(a==="min"){MP.open=!MP.open;mpPanel()}
+  else if(a==="invite")mpInvite();
+  else if(a==="call")mpCall();
+  else if(a==="cam"||a==="mic"){const t=MP.stream&&(a==="cam"?MP.stream.getVideoTracks():MP.stream.getAudioTracks())[0];if(t)t.enabled=!t.enabled;mpPanel();mpLoop()}
+  else if(b.dataset.mpc)mpCheer(b.dataset.mpc,"");
+  else if(b.dataset.mpto)mpCheer(["🔥","💪","👏","🦖"][Math.floor(Math.random()*4)],b.dataset.mpto)});
+{let lt=0;document.getElementById("mpRoot").addEventListener("touchend",ev=>{const b=ev.target.closest("button"),n=Date.now();if(b&&n-lt<400){ev.preventDefault();b.click()}lt=b?n:0},{passive:false})}
+async function mpInvite(){if(!MP)return;const url=location.origin+location.pathname+"?raum="+MP.room+(MP_TEST?"&mptest=1":"");
+  const txt=`Fahr mit mir „${MP.meta.unit}“ auf der Rolle! Link in Bluefy öffnen: ${url} (Raum-Code ${MP.room})`;
+  if(navigator.share){try{await navigator.share({text:txt});return}catch(e){if(e&&e.name==="AbortError")return}}
+  try{await navigator.clipboard.writeText(txt);mpHint("Einladung kopiert: "+url)}catch(e){mpHint("Schick diesen Link: "+url)}}
+
+/* --- Anfeuern --- */
+function mpCheer(e,to){if(!MP)return;MPNET.push(`rooms/${MP.room}/cheers`,mpClean({f:MP.pid,n:mpMe().name.slice(0,24),e,to:to||"",at:MPNET.now()}));
+  if(to)mpFly(to,e);beep(1100,.06,.2)}
+function mpFly(pid,e){const el=document.querySelector(`#mpTiles .mp-t[data-pid="${pid}"]`);if(!el)return;const s=document.createElement("span");s.className="mp-fly";s.textContent=e;el.appendChild(s);setTimeout(()=>s.remove(),1700)}
+function mpCheerIn(c){if(!MP||!c||(+c.at||0)<MP.joined-3000)return;const mine=c.f===MP.pid;
+  if(!mine||!c.to)mpFly(c.to||c.f,c.e);
+  if(mine)return;
+  if(c.to===MP.pid){mpFly(MP.pid,c.e);if(ERG&&ERG.phase!=="done")ergBanner(`${c.n} feuert dich an ${c.e}`,MP_CH[c.e]||"");beep(1320,.12,.3);buzz([60,40,60])}
+  else if(!c.to){if(ERG&&ERG.phase!=="done")ergBanner(`${c.n} ${c.e}`,MP_CH[c.e]||"");beep(1200,.08,.25)}}
+
+/* --- Video (WebRTC, jeder mit jedem; Spuren werden per replaceTrack ein- und ausgeschaltet) --- */
+async function mpCall(){if(!MP)return;
+  if(MP.stream){MP.stream.getTracks().forEach(t=>t.stop());MP.stream=null;Object.values(MP.peers).forEach(mpTracksTo);mpPanel();mpLoop();return}
+  try{MP.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:{facingMode:"user",width:{ideal:480},height:{ideal:360},frameRate:{ideal:15,max:20}}})}
+  catch(e){mpHint(e&&e.name==="NotAllowedError"?"Kamera oder Mikrofon nicht erlaubt. In den iPad-Einstellungen bei Bluefy Kamera und Mikrofon erlauben.":"Kamera geht hier nicht ("+(e&&e.name||"Fehler")+").");return}
+  Object.values(MP.peers).forEach(mpTracksTo);mpHint("Tipp: Mit Kopfhörern gibt es kein Echo.");mpPanel();mpLoop()}
+function mpTracksTo(p){if(!MP)return;const s=MP.stream;p.pc.getTransceivers().forEach(t=>{const k=t.receiver&&t.receiver.track&&t.receiver.track.kind;if(!k||t.currentDirection==="stopped")return;const tr=s?s.getTracks().find(x=>x.kind===k):null;t.sender.replaceTrack(tr||null).catch(()=>{})})}
+function mpSend(id,m){if(MP)MPNET.push(`rooms/${MP.room}/sig/${id}`,mpClean({...m,f:MP.pid}))}
+function mpPc(id){let p=MP.peers[id];if(p)return p;const pc=new RTCPeerConnection({iceServers:MP_ICE});p=MP.peers[id]={pc,id,stream:new MediaStream(),q:[]};
+  pc.onicecandidate=e=>{if(e.candidate)mpSend(id,{c:e.candidate.toJSON()})};
+  pc.ontrack=e=>{if(!p.stream.getTracks().includes(e.track))p.stream.addTrack(e.track);mpPaint()};
+  pc.onconnectionstatechange=()=>{if(pc.connectionState==="failed"&&MP&&MP.pid<id)setTimeout(()=>mpRedo(id,pc),1500);mpPaint()};
+  return p}
+async function mpOffer(id){if(!MP||!window.RTCPeerConnection)return;const p=mpPc(id),pc=p.pc;
+  try{pc.addTransceiver("audio",{direction:"sendrecv"});pc.addTransceiver("video",{direction:"sendrecv"});mpTracksTo(p);
+    await pc.setLocalDescription(await pc.createOffer());mpSend(id,{sdp:{type:"offer",sdp:pc.localDescription.sdp}})}catch(e){console.warn("mp offer",e)}}
+function mpRedo(id,pc){if(!MP)return;const p=MP.peers[id];if(!p||p.pc!==pc||pc.connectionState!=="failed"||!MP.riders[id])return;try{pc.close()}catch(e){}delete MP.peers[id];mpOffer(id)}
+async function mpFlush(p){const q=p.q.splice(0);for(const c of q)await p.pc.addIceCandidate(c).catch(()=>{})}
+async function mpSig(m){if(!MP||!m||!m.f||!window.RTCPeerConnection)return;const id=m.f;try{
+  if(m.sdp&&m.sdp.type==="offer"){let p=MP.peers[id];if(p&&p.pc.remoteDescription){try{p.pc.close()}catch(e){}delete MP.peers[id];p=null}p=mpPc(id);
+    await p.pc.setRemoteDescription(m.sdp);p.pc.getTransceivers().forEach(t=>{try{t.direction="sendrecv"}catch(e){}});mpTracksTo(p);
+    await p.pc.setLocalDescription(await p.pc.createAnswer());mpSend(id,{sdp:{type:"answer",sdp:p.pc.localDescription.sdp}});mpFlush(p)}
+  else if(m.sdp&&m.sdp.type==="answer"){const p=MP.peers[id];if(p&&p.pc.signalingState==="have-local-offer"){await p.pc.setRemoteDescription(m.sdp);mpFlush(p)}}
+  else if(m.c){const p=MP.peers[id]||mpPc(id);if(p.pc.remoteDescription)await p.pc.addIceCandidate(m.c).catch(()=>{});else p.q.push(m.c)}
+  }catch(e){console.warn("mp sig",e)}}
+function mpPeersSync(){if(!MP||!window.RTCPeerConnection)return;const ids=Object.keys(MP.riders).filter(i=>i!==MP.pid);
+  ids.forEach(id=>{if(!MP.peers[id]&&MP.pid<id)mpOffer(id)});
+  Object.keys(MP.peers).forEach(id=>{if(!ids.includes(id)){try{MP.peers[id].pc.close()}catch(e){}delete MP.peers[id]}})}
+
+render();
+{const q=new URLSearchParams(location.search).get("raum");if(q&&MP_ON())setTimeout(()=>mpJoin(q),400)}
+</script>
 <style>
 /* Coach-Chat */
 .cfab{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:8;width:58px;height:58px;border-radius:50%;border:2px solid var(--ink);background:var(--c-yellow);color:#111;box-shadow:3px 3px 0 var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer}
